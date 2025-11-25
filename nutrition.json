@@ -1,0 +1,6 @@
+{
+  "banana": {"display":"Banana","calories":89,"protein":1.1,"carbs":22.8,"fat":0.3},
+  "boiled egg": {"display":"Boiled Egg","calories":155,"protein":13,"carbs":1.1,"fat":11},
+  "apple": {"display":"Apple","calories":52,"protein":0.3,"carbs":14,"fat":0.2},
+  "rice (cooked)": {"display":"Rice (cooked)","calories":130,"protein":2.4,"carbs":28,"fat":0.3}
+}

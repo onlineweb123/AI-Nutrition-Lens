@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ta">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Maathu AI Food Detector</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.12.0/dist/tf.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Maathu AI Food Detector</h1>
+      <p>Camera → Food name → Nutrition (local DB)</p>
+    </header>
+
+    <main>
+      <div class="left">
+        <video id="webcam" autoplay playsinline muted></video>
+        <canvas id="capture" style="display:none;"></canvas>
+
+        <div class="controls">
+          <button id="startBtn">Start Camera</button>
+          <button id="stopBtn" disabled>Stop</button>
+          <label for="modelUrl">Model URL (optional):</label>
+          <input id="modelUrl" placeholder="e.g. /model/model.json" />
+          <button id="loadModelBtn">Load Model</button>
+        </div>
+      </div>
+
+      <div class="right">
+        <div id="status">Model: <span id="modelStatus">Not loaded</span></div>
+        <div id="predictionBox">
+          <h2 id="predLabel">—</h2>
+          <div id="confidence">Confidence: —</div>
+          <div id="nutrition">
+            <h3>Nutrition (per 100g)</h3>
+            <div id="nutriContent">—</div>
+          </div>
+          <button id="saveBtn" disabled>Save to History</button>
+        </div>
+
+        <section id="historySection">
+          <h3>History (local)</h3>
+          <ul id="historyList"></ul>
+          <button id="clearHistory">Clear History</button>
+        </section>
+      </div>
+    </main>
+
+    <footer>
+      <small>Hosted on GitHub Pages — Maathu</small>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
