@@ -1,58 +1,352 @@
 <!doctype html>
+<!doctype html>
 <html lang="ta">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Maathu AI Food Detector</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>Maathu AI Food Detector — Single File</title>
+
+  <!-- TF.js -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.12.0/dist/tf.min.js"></script>
+
+  <style>
+    /* Simple dark theme */
+    *{box-sizing:border-box}
+    body{font-family:Inter,Arial, sans-serif;background:#071028;color:#e6f0ff;margin:0;padding:18px}
+    .card{max-width:1000px;margin:0 auto;padding:18px;background:#071a2a;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,0.6)}
+    header h1{margin:0 0 6px;font-size:20px}
+    main{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px}
+    .left{flex:1;min-width:300px}
+    .right{flex:1;min-width:300px}
+    video{width:100%;border-radius:8px;background:#000}
+    .controls{margin-top:8px;display:flex;flex-direction:column;gap:8px}
+    button,input,select,textarea{padding:8px;border-radius:8px;border:1px solid #123;background:#061226;color:#fff;font-size:14px}
+    label{font-size:13px;color:#9fb4d6}
+    #predictionBox{margin-top:10px;padding:12px;background:#071a2a;border-radius:8px;border:1px solid rgba(255,255,255,0.03)}
+    #historySection{margin-top:12px}
+    ul{list-style:none;padding:0;margin:0}
+    li{padding:8px 6px;border-bottom:1px dashed #123}
+    footer{margin-top:12px;text-align:center;color:#7f9fb9;font-size:13px}
+    .small{font-size:13px;color:#a7c0df}
+    .row{display:flex;gap:8px;align-items:center}
+    .muted{color:#9fb4d6;font-size:13px}
+    #nutriContent div{margin:4px 0}
+    #modelInfo{font-size:13px;color:#9fb4d6;margin-top:6px}
+  </style>
 </head>
 <body>
-  <div class="container">
+  <div class="card">
     <header>
       <h1>Maathu AI Food Detector</h1>
-      <p>Camera → Food name → Nutrition (local DB)</p>
+      <div class="small">Single-file demo — Camera → TF.js model → Nutrition lookup (local DB)</div>
     </header>
 
     <main>
       <div class="left">
         <video id="webcam" autoplay playsinline muted></video>
-        <canvas id="capture" style="display:none;"></canvas>
+        <canvas id="capture" style="display:none"></canvas>
 
         <div class="controls">
-          <button id="startBtn">Start Camera</button>
-          <button id="stopBtn" disabled>Stop</button>
-          <label for="modelUrl">Model URL (optional):</label>
-          <input id="modelUrl" placeholder="e.g. /model/model.json" />
-          <button id="loadModelBtn">Load Model</button>
+          <div class="row">
+            <button id="startBtn">கேமரா தொடங்கு</button>
+            <button id="stopBtn" disabled>நிறுத்த</button>
+            <button id="snapBtn">ஒரு படம் பிடி</button>
+          </div>
+
+          <label for="modelUrl">Model URL (உங்கள் tfjs model.json path)</label>
+          <input id="modelUrl" placeholder="/model/model.json" />
+
+          <div class="row">
+            <button id="loadModelBtn">Model Load பண்ணு</button>
+            <select id="fpsSelect" title="Detection interval">
+              <option value="1200">Slow (~0.8 fps)</option>
+              <option value="800" selected>Medium (~1.3 fps)</option>
+              <option value="400">Fast (~2.5 fps)</option>
+            </select>
+          </div>
+
+          <div id="modelInfo">Model: <span id="modelStatus">Not loaded</span></div>
+          <div class="muted">Tip: Put labels.json in same folder as model (array of class names)</div>
         </div>
       </div>
 
       <div class="right">
-        <div id="status">Model: <span id="modelStatus">Not loaded</span></div>
         <div id="predictionBox">
           <h2 id="predLabel">—</h2>
-          <div id="confidence">Confidence: —</div>
-          <div id="nutrition">
-            <h3>Nutrition (per 100g)</h3>
-            <div id="nutriContent">—</div>
+          <div id="confidence" class="muted">Confidence: —</div>
+
+          <div id="nutrition" style="margin-top:10px">
+            <h3 style="margin:6px 0 8px">Nutrition (per 100g)</h3>
+            <div id="nutriContent"><i class="muted">No data</i></div>
           </div>
-          <button id="saveBtn" disabled>Save to History</button>
+
+          <div style="margin-top:10px" class="row">
+            <button id="saveBtn" disabled>History-க்கு சேமி</button>
+            <button id="downloadLast">Last as JSON</button>
+          </div>
         </div>
 
         <section id="historySection">
-          <h3>History (local)</h3>
+          <h3 style="margin-top:12px">History (localStorage)</h3>
           <ul id="historyList"></ul>
-          <button id="clearHistory">Clear History</button>
+          <div class="row" style="margin-top:8px">
+            <button id="clearHistory">Clear History</button>
+            <button id="exportHistory">Export JSON</button>
+          </div>
         </section>
       </div>
     </main>
 
     <footer>
-      <small>Hosted on GitHub Pages — Maathu</small>
+      <div class="small">Privacy: images stay in your browser. Host model & labels on GitHub (same repo) and put URL above.</div>
     </footer>
   </div>
 
-  <script src="app.js"></script>
+  <script>
+  /***************
+   Single-file TF.js Food Detector
+   - Save as index.html
+   - Upload your TFJS model (model.json + shards + optional labels.json) to /model/ in same repo
+   - Enter URL (e.g. https://username.github.io/repo/model/model.json) then click "Load Model"
+   ***************/
+
+  // UI elements
+  const video = document.getElementById('webcam');
+  const canvas = document.getElementById('capture');
+  const ctx = canvas.getContext('2d');
+
+  const startBtn = document.getElementById('startBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const snapBtn = document.getElementById('snapBtn');
+  const loadModelBtn = document.getElementById('loadModelBtn');
+  const modelUrlInput = document.getElementById('modelUrl');
+  const modelStatus = document.getElementById('modelStatus');
+  const predLabelEl = document.getElementById('predLabel');
+  const confidenceEl = document.getElementById('confidence');
+  const nutriContent = document.getElementById('nutriContent');
+  const saveBtn = document.getElementById('saveBtn');
+  const historyList = document.getElementById('historyList');
+  const clearHistoryBtn = document.getElementById('clearHistory');
+  const exportHistoryBtn = document.getElementById('exportHistory');
+  const fpsSelect = document.getElementById('fpsSelect');
+  const downloadLast = document.getElementById('downloadLast');
+
+  let model = null;
+  let labels = null;
+  let nutritionDB = null;
+  let running = false;
+  let detectInterval = null;
+  let lastPrediction = null;
+
+  // ---------- Embedded sample nutrition DB (expand this with your full JSON or load externally) ----------
+  nutritionDB = {
+    "banana": {"display":"வாழைப்பழம் (Banana)","calories":89,"protein":1.1,"carbs":22.8,"fat":0.3},
+    "boiled egg": {"display":"உலர்த்திய முட்டை (Boiled Egg)","calories":155,"protein":13,"carbs":1.1,"fat":11},
+    "apple": {"display":"ஆப்பிள் (Apple)","calories":52,"protein":0.3,"carbs":14,"fat":0.2},
+    "rice": {"display":"அரிசி (Rice-cooked)","calories":130,"protein":2.4,"carbs":28,"fat":0.3},
+    "idli": {"display":"இட்லி","calories":58,"protein":2.2,"carbs":12.2,"fat":0.3}
+  };
+
+  // ---------- Camera ----------
+  async function startCamera(){
+    try{
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      video.srcObject = stream;
+      await video.play();
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      running = true;
+      if(model) startDetection();
+    }catch(e){
+      alert('Camera access failed: ' + e.message);
+    }
+  }
+  function stopCamera(){
+    let s = video.srcObject;
+    if(s){ s.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+    running = false;
+    stopDetection();
+  }
+
+  // ---------- Load Model ----------
+  async function loadModel(url){
+    modelStatus.textContent = 'Loading...';
+    try{
+      // try graph model first
+      model = await tf.loadGraphModel(url);
+      modelStatus.textContent = 'GraphModel loaded';
+    }catch(e1){
+      try{
+        model = await tf.loadLayersModel(url);
+        modelStatus.textContent = 'LayersModel loaded';
+      }catch(e2){
+        console.error(e1,e2);
+        modelStatus.textContent = 'Load failed';
+        alert('Model load failed. Console-ஐப் பார்க்கவும்.');
+        model = null;
+        return;
+      }
+    }
+
+    // try to load labels.json from same folder
+    try{
+      let base = url.substring(0, url.lastIndexOf('/')+1);
+      let resp = await fetch(base + 'labels.json');
+      if(resp.ok){ labels = await resp.json(); console.log('labels loaded', labels.length); }
+      else { console.warn('labels.json not found'); labels = null; }
+    }catch(err){
+      console.warn('label load err', err); labels = null;
+    }
+
+    modelStatus.textContent = 'Ready';
+    if(running) startDetection();
+  }
+
+  // ---------- Preprocess ----------
+  function preprocessImage(videoEl, modelInputWidth=224, modelInputHeight=224){
+    canvas.width = modelInputWidth; canvas.height = modelInputHeight;
+    ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+    let imgData = ctx.getImageData(0,0,canvas.width,canvas.height);
+    let img = tf.browser.fromPixels(imgData).toFloat();
+    let offset = tf.scalar(127.5);
+    let normalized = img.sub(offset).div(offset);
+    let batched = normalized.expandDims(0);
+    return batched;
+  }
+
+  // ---------- Predict once ----------
+  async function detectOnce(){
+    if(!model) return;
+    // attempt to get input size
+    let size = 224;
+    try{
+      if(model.inputs && model.inputs.length>0){
+        let shape = model.inputs[0].shape; // [null, h, w, c]
+        if(shape && shape.length>=3 && shape[1]) size = shape[1];
+      }
+    }catch(e){}
+    const imgTensor = preprocessImage(video, size, size);
+    let preds;
+    try{ preds = await model.predict(imgTensor); }catch(e){ console.error('predict err', e); imgTensor.dispose(); return; }
+    let data;
+    if(Array.isArray(preds)){ data = await preds[0].data(); } else { data = await preds.data(); }
+    imgTensor.dispose(); if(preds && preds.dispose) preds.dispose();
+
+    // top1
+    let topIndex = 0; let topVal = data[0];
+    for(let i=1;i<data.length;i++){ if(data[i] > topVal){ topVal = data[i]; topIndex = i; } }
+    let label = (labels && labels[topIndex]) ? labels[topIndex] : `class_${topIndex}`;
+    let confidence = topVal;
+    if(confidence > 1.01){
+      let exp = data.map(x=>Math.exp(x)); let sum = exp.reduce((a,b)=>a+b,0); confidence = exp[topIndex]/sum;
+    }
+    predLabelEl.textContent = label;
+    confidenceEl.textContent = 'Confidence: ' + (confidence*100).toFixed(1) + '%';
+
+    // lookup nutrition - best effort (lowercase keys)
+    let key = label.toString().trim().toLowerCase();
+    let found = null;
+    if(nutritionDB[key]) found = nutritionDB[key];
+    else {
+      // fuzzy simple search
+      for(let k in nutritionDB){
+        if(k.includes(key) || key.includes(k) || k.split(' ')[0] === key.split(' ')[0]){
+          found = nutritionDB[k]; break;
+        }
+      }
+    }
+
+    if(found){ renderNutrition(found); saveBtn.disabled = false; }
+    else { nutriContent.innerHTML = `<i class="muted">No nutrition data for "${label}"</i>`; saveBtn.disabled = true; }
+
+    lastPrediction = { label, confidence, nutrition: found || null, time: new Date().toISOString() };
+  }
+
+  function renderNutrition(item){
+    nutriContent.innerHTML = `
+      <div><strong>${item.display || 'Food'}</strong></div>
+      <div>Calories: ${item.calories} kcal</div>
+      <div>Protein: ${item.protein} g</div>
+      <div>Carbs: ${item.carbs} g</div>
+      <div>Fat: ${item.fat} g</div>
+    `;
+  }
+
+  // ---------- Detection loop ----------
+  function startDetection(){
+    if(detectInterval) clearInterval(detectInterval);
+    let ms = parseInt(fpsSelect.value || '800');
+    detectInterval = setInterval(()=>{ if(running) detectOnce(); }, ms);
+  }
+  function stopDetection(){ if(detectInterval){ clearInterval(detectInterval); detectInterval = null; } }
+
+  // ---------- History ----------
+  function loadHistory(){
+    let arr = JSON.parse(localStorage.getItem('maathu_food_history') || '[]');
+    historyList.innerHTML = '';
+    arr.slice().reverse().forEach(h=>{
+      let li = document.createElement('li');
+      li.innerHTML = `<strong>${h.label}</strong> — ${Math.round(h.confidence*100)}% <div class="muted">${new Date(h.time).toLocaleString()}</div>`;
+      historyList.appendChild(li);
+    });
+  }
+  function saveHistory(entry){
+    let arr = JSON.parse(localStorage.getItem('maathu_food_history') || '[]');
+    arr.push(entry); if(arr.length>300) arr = arr.slice(arr.length-300);
+    localStorage.setItem('maathu_food_history', JSON.stringify(arr));
+    loadHistory();
+  }
+
+  // ---------- Handlers ----------
+  startBtn.onclick = startCamera;
+  stopBtn.onclick = stopCamera;
+  snapBtn.onclick = async ()=>{
+    // single capture + predict
+    if(!video.srcObject){ alert('Start camera first'); return; }
+    // do one detection immediately
+    if(!model){ alert('Load model first'); return; }
+    await detectOnce();
+  };
+
+  loadModelBtn.onclick = async ()=>{
+    let u = modelUrlInput.value.trim();
+    if(!u){ alert('Model URL இடுக'); return; }
+    await loadModel(u);
+  };
+
+  saveBtn.onclick = ()=>{
+    if(lastPrediction){ saveHistory(lastPrediction); alert('Saved'); }
+  };
+
+  clearHistoryBtn.onclick = ()=>{
+    if(confirm('Clear history?')){ localStorage.removeItem('maathu_food_history'); loadHistory(); }
+  };
+
+  exportHistoryBtn.onclick = ()=>{
+    let arr = JSON.parse(localStorage.getItem('maathu_food_history') || '[]');
+    const blob = new Blob([JSON.stringify(arr, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'maathu_history.json'; a.click(); URL.revokeObjectURL(url);
+  };
+
+  downloadLast.onclick = ()=>{
+    if(!lastPrediction){ alert('No prediction yet'); return; }
+    const blob = new Blob([JSON.stringify(lastPrediction, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'last_prediction.json'; a.click(); URL.revokeObjectURL(url);
+  };
+
+  // load history on start
+  loadHistory();
+
+  // optional: auto-fill default model path placeholder for local GitHub Pages usage
+  document.addEventListener('DOMContentLoaded', ()=>{
+    if(!modelUrlInput.value) modelUrlInput.value = '/model/model.json';
+  });
+
+  // end script
+  </script>
 </body>
 </html>
